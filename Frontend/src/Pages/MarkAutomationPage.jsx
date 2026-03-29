@@ -15,6 +15,7 @@ const MarkAutomationPage = () => {
   const [gridApi, setGridApi] = useState(null);
   const [saving, setSaving] = useState(false);
   const [teacherInfo, setTeacherInfo] = useState({ rollno: '', name: '' });
+  const [sendingCongrats, setSendingCongrats] = useState(false);
 
   const API_BASE = 'http://localhost:5000';
 
@@ -310,6 +311,53 @@ const MarkAutomationPage = () => {
     reportWindow.document.close();
   }, [students, markDetails]);
 
+  // Send congrats emails to toppers
+  const sendCongrats = async () => {
+    if (students.length === 0) {
+      alert('❌ No students data available!');
+      return;
+    }
+
+    const validMarks = students.filter(s => s.marks >= 0 && s.marks <= 100);
+    if (validMarks.length === 0) {
+      alert('❌ No valid marks entered!');
+      return;
+    }
+
+    setSendingCongrats(true);
+    try {
+      const response = await fetch(`${API_BASE}/api/send-congrats`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          year: markDetails.year,
+          dept: markDetails.department,
+          section: markDetails.section,
+          course_id: markDetails.courseId || 'DEFAULT',
+          course_name: markDetails.courseName,
+          category: markDetails.category || 'Internal'
+        })
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || `HTTP ${response.status}`);
+      }
+
+      // Local calc for preview
+      const maxMarks = Math.max(...validMarks.map(s => s.marks));
+      const toppers = validMarks.filter(s => s.marks === maxMarks).sort((a, b) => a.name.localeCompare(b.name));
+      alert(`🎉 Congrats emails sent to ${toppers.length} topper(s): ${toppers.map(t => t.name).join(', ')} (${maxMarks}/100)\n\n${result.message || 'Check console for details!'}`);
+      console.log('✅ Congrats result:', result);
+    } catch (err) {
+      alert(`❌ Failed to send congrats: ${err.message}\n\n💡 Setup EMAIL_USER & EMAIL_PASS in Backend/.env with Gmail app password.`);
+      console.error('Send congrats error:', err);
+    } finally {
+      setSendingCongrats(false);
+    }
+  };
+
   // Download as Excel
   const downloadExcel = useCallback(() => {
     if (students.length === 0) {
@@ -506,10 +554,29 @@ const MarkAutomationPage = () => {
             cursor: students.length > 0 ? 'pointer' : 'not-allowed',
             fontSize: '16px',
             fontWeight: '600',
+            marginRight: '15px',
             opacity: students.length > 0 ? 1 : 0.6
           }}
         >
           📥 Download Excel
+        </button>
+
+        <button
+          onClick={sendCongrats}
+          disabled={sendingCongrats || students.length === 0}
+          style={{
+            padding: '14px 28px',
+            background: sendingCongrats || students.length === 0 ? '#6c757d' : 'linear-gradient(135deg, #ff9a9e 0%, #fecfef 50%, #fecfef 100%)',
+            color: 'white',
+            border: 'none',
+            borderRadius: '10px',
+            cursor: sendingCongrats || students.length === 0 ? 'not-allowed' : 'pointer',
+            fontSize: '16px',
+            fontWeight: '600',
+            opacity: sendingCongrats || students.length === 0 ? 0.6 : 1
+          }}
+        >
+          {sendingCongrats ? '✉️ Sending...' : '🎉 Congrats Toppers!'}
         </button>
       </div>
 

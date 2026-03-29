@@ -2,6 +2,9 @@ import express from "express";
 import mysql from "mysql2";
 import cors from "cors";
 import bcrypt from "bcrypt";
+import nodemailer from "nodemailer";
+import dotenv from "dotenv";
+dotenv.config();
 
 const app = express();
 app.use(cors());
@@ -483,4 +486,109 @@ app.get('/api/student-marks', (req, res) => {
 
 /* ================= START SERVER ================= */  
 
-app.listen(5000, () => console.log("Server running on http://localhost:5000 🚀"));
+const transporter = nodemailer.createTransport({
+  service: 'gmail', // or 'hotmail', 'yahoo'
+  auth: {
+    user: process.env.EMAIL_USER,
+    pass: process.env.EMAIL_PASS
+  },
+  tls: {
+    rejectUnauthorized: false
+  }
+});
+
+// Test transporter on startup (optional)
+transporter.verify((error, success) => {
+  if (error) {
+    console.log('❌ Email config error:', error);
+  } else {
+    console.log('✅ Email transporter ready');
+  }
+});
+
+// New endpoint: Send congrats to toppers
+app.post('/api/send-congrats', (req, res) => {
+  const { year, dept, section, course_id, course_name, category } = req.body;
+
+  if (!year || !dept || !section || !course_id || !category) {
+    return res.status(400).json({ error: 'Missing class/course details' });
+  }
+
+  // Step 1: Find top marks for this class/course/category
+  const findToppersQuery = `
+    SELECT m.rollno, m.name, m.marks, u.email
+    FROM marks m
+    JOIN users u ON m.rollno = u.rollno
+    WHERE m.year = ? AND m.dept = ? AND m.section = ? 
+      AND m.course_id = ? AND m.category = ?
+    ORDER BY m.marks DESC, m.name ASC
+    LIMIT 5
+  `;
+
+  db.query(findToppersQuery, [year, dept, section, course_id, category], (err, toppers) => {
+    if (err) {
+      console.error('❌ Toppers query error:', err);
+      return res.status(500).json({ error: 'Database error' });
+    }
+
+    if (toppers.length === 0) {
+      return res.json({ success: true, message: 'No toppers found', sentTo: 0 });
+    }
+
+    const maxMarks = toppers[0].marks;
+    const actualToppers = toppers.filter(t => t.marks === maxMarks);
+
+    console.log(`🎉 Found ${actualToppers.length} topper(s) with ${maxMarks}/100`);
+
+    // Step 2: Send emails
+    const sentCount = 0;
+    const results = [];
+
+    actualToppers.forEach((topper, index) => {
+      const mailOptions = {
+        from: process.env.EMAIL_USER || 'viswasai268@gmail.com',
+        to: topper.email,
+        subject: `🏆 Congratulations! You are Topper in ${course_name}`,
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <h2 style="color: #4CAF50;">🎉 Congratulations ${topper.name}!</h2>
+            <p>You scored the <strong>highest marks: ${topper.marks}/100</strong></p>
+            <p><strong>Course:</strong> ${course_name} (${course_id})</p>
+            <p><strong>Category:</strong> ${category}</p>
+            <p><em>Keep up the excellent work! 🌟</em></p>
+            <hr style="border: none; height: 2px; background: #eee;">
+    <p style="color: #666; font-size: 12px;">
+              Sent from AI Attendance System
+            </p>
+          </div>
+        `
+      };
+      transporter.sendMail(mailOptions, (mailErr, info) => {
+        if (mailErr) {
+          console.error(`❌ Email failed for ${topper.name}:`, mailErr);
+          results.push({ topper: topper.name, success: false, error: mailErr.message });
+        } else {
+          console.log(`✅ Email sent to ${topper.name} (${topper.email})`);
+          results.push({ topper: topper.name, success: true });
+          sentCount++;
+        }
+      });
+    });
+
+    // Wait a bit then respond
+    setTimeout(() => {
+      res.json({ 
+        success: true, 
+        message: `Congrats emails processed for ${actualToppers.length} toppers, ${sentCount} sent successfully`,
+        sentTo: sentCount,
+        toppers: actualToppers.map(t => t.name).join(', ')
+      });
+    }, 2000);
+  });
+});
+
+// Listen on port
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => {
+  console.log(`🚀 Server running on http://localhost:${PORT}`);
+});

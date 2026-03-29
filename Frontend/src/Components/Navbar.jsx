@@ -38,12 +38,6 @@ const Navbar = () => {
               <Nav.Link as={NavLink} to="/" className="nav-pill" activeClassName="active">
                 Home
               </Nav.Link>
-              <Nav.Link as={NavLink} to="/attendance-form" className="nav-pill" activeClassName="active">
-                Attendance
-              </Nav.Link>
-              <Nav.Link as={NavLink} to="/mark-form" className="nav-pill" activeClassName="active">
-                Marks
-              </Nav.Link>
               <Nav.Link as={NavLink} to="/about-us" className="nav-pill" activeClassName="active">
                 About
               </Nav.Link>
