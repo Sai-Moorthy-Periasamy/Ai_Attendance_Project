@@ -1,5 +1,6 @@
 // src/Pages/MarkSheet.jsx
 import React, { useState, useEffect } from 'react';
+import StudentAdvisor from "../Components/StudentAdvisor";
 import { Container, Card, Table, Badge, Spinner } from 'react-bootstrap';
 import './MarkSheet.css'; // Optional styling
 
@@ -141,7 +142,7 @@ const MarkSheet = () => {
       {/* SUMMARY BY COURSE */}
       {Object.keys(marksData.marksByCourse).length > 0 && (
         <div className="row">
-          {Object.entries(marksData.marksByCourse).map(([course, assessments]) => (
+{Object.entries(marksData.marksByCourse).map(([course, assessments]) => (
             <div key={course} className="col-md-6 col-lg-4 mb-4">
               <Card className="h-100 shadow-sm">
                 <Card.Header className="bg-info text-white">
@@ -162,8 +163,15 @@ const MarkSheet = () => {
           ))}
         </div>
       )}
+      {marksData && marksData.marksList.length > 0 && (
+        <StudentAdvisor
+          marksList={marksData.marksList}
+          studentName={user?.name}
+        />
+      )}
     </Container>
   );
 };
+
 
 export default MarkSheet;

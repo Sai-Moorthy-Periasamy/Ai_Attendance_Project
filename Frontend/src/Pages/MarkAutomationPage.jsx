@@ -4,6 +4,7 @@ import { useLocation } from "react-router-dom";
 import { AgGridReact } from 'ag-grid-react';
 import * as XLSX from 'xlsx';
 import 'ag-grid-community/styles/ag-theme-alpine.css';
+import MarksDashboard from "../Components/MarksDashboard";
 
 const MarkAutomationPage = () => {
   const location = useLocation();
@@ -463,6 +464,10 @@ const MarkAutomationPage = () => {
           📂 Section: <span style={{color: '#3498db'}}>{markDetails.section}</span>
         </p>
       </div>
+
+{!loading && students.length > 0 && (
+        <MarksDashboard students={students} />
+      )}
 
       {/* Grid */}
       <div style={{
