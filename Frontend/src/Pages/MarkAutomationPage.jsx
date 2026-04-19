@@ -528,7 +528,7 @@ const MarkAutomationPage = () => {
           {saving ? '💾 Saving...' : '💾 Save Marks'}
         </button>
 
-        <button
+        {/* <button
           onClick={generateReport}
           disabled={students.length === 0}
           style={{
@@ -545,7 +545,7 @@ const MarkAutomationPage = () => {
           }}
         >
           📊 Generate Report
-        </button>
+        </button> */}
 
         <button
           onClick={downloadExcel}
