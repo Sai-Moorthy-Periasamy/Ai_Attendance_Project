@@ -121,7 +121,7 @@ const AttendanceData = () => {
     }
   };
 
-  const handleImageUpload = async (file) => {
+const handleImageUpload = async (file) => {
     if (file.size > 5 * 1024 * 1024) {
       alert("File size must be less than 5MB!");
       return;
@@ -134,31 +134,70 @@ const AttendanceData = () => {
 
     const formData = new FormData();
     formData.append("image", file);
+    formData.append("year", finalYear);
+    formData.append("dept", finalDept);
+    formData.append("section", finalSection);
+    formData.append("period", finalPeriod);
+    const currentDate = new Date().toISOString().split('T')[0];
+    formData.append("date", currentDate);
+    formData.append("staff_rollno", localStorage.getItem("rollno") || "");
+    formData.append("staff_name", localStorage.getItem("name") || "");
 
     try {
-      setUploadProgress(50);
-      const res = await fetch("http://localhost:5001/detect-faces", {
+      // Step 1: Detect faces (for overlay)
+      setUploadProgress(30);
+      const detectRes = await fetch("http://localhost:5001/detect-faces", {
         method: "POST",
         body: formData,
       });
+      const detectData = await detectRes.json();
       
-      const data = await res.json();
+      // Step 2: Auto-mark immediately (no clicks needed)
+      setUploadProgress(60);
+      const markRes = await fetch("http://localhost:5001/auto-mark-attendance", {
+        method: "POST",
+        body: formData,
+      });
+      const markData = await markRes.json();
+      
       setUploadProgress(100);
-      
-      if (res.ok && data.faces) {
-        const detectedFaces = data.faces.map((f) => ({ ...f, color: "pink", selected: false }));
-        setFaces(detectedFaces);
-        setSubmitEnabled(false);
+
+      if (markData.success && markData.students.length > 0) {
+        // Set ALL detected faces to green (visual feedback)
+        const greenFaces = detectData.faces.map((f) => ({
+          ...f, 
+          color: "green", 
+          selected: true
+        }));
+        setFaces(greenFaces);
+        
+        // Update grid with Present statuses
+        const updatedRowData = rowData.map(student => {
+          const marked = markData.students.find(s => s.rollno === student.rollno);
+          return marked ? { ...student, status: "Present" } : student;
+        });
+        setRowData(updatedRowData);
+        
+        alert(`✅ Auto-marked ${markData.marked} students! All faces marked green.`);
       } else {
-        alert("No faces detected or error occurred");
+        // Fallback: show detected faces as green even if no marks
+        if (detectData.faces && detectData.faces.length > 0) {
+          const greenFaces = detectData.faces.map((f) => ({ ...f, color: "green" }));
+          setFaces(greenFaces);
+          alert("No recognized students, but faces highlighted green.");
+        } else {
+          alert("No faces detected");
+        }
       }
     } catch (err) {
       console.error(err);
-      alert("Face detection failed");
+      alert("Processing failed - check Flask server (port 5001)");
     } finally {
       setUploadProgress(0);
     }
   };
+
+// handleAutoMark removed - now automatic in handleImageUpload
 
   const handleFileChange = (e) => {
     if (e.target.files[0]) {
@@ -166,76 +205,9 @@ const AttendanceData = () => {
     }
   };
 
-  const handleFaceClick = (index) => {
-    setFaces((prev) =>
-      prev.map((f, i) => 
-        i === index 
-          ? { ...f, color: f.color === "pink" ? "green" : "pink", selected: !f.selected }
-          : f
-      )
-    );
-    
-    setSubmitEnabled(true);
-  };
+// handleFaceClick removed - fully automatic
 
-const handleSubmitAttendance = async () => {
-  // Get staff info from localStorage
-  const staffRoll = localStorage.getItem("rollno");
-  const staffName = localStorage.getItem("name");
-
-  if (!staffRoll || !staffName) {
-    alert("Staff info not found! Please login again.");
-    return;
-  }
-
-  // Filter selected faces (marked green)
-  const selectedFaces = faces.filter(f => f.color === "green");
-
-  if (selectedFaces.length === 0) {
-    alert("No students selected! Please click on student boxes to mark Present.");
-    return;
-  }
-
-  // Update table locally
-  const updatedRowData = rowData.map(student => {
-    const selected = selectedFaces.find(f => f.rollno === student.rollno);
-    return selected ? { ...student, status: "Present" } : student;
-  });
-  setRowData(updatedRowData);
-
-  // Prepare payload for backend
-  const payload = selectedFaces.map(f => ({
-    rollno: f.rollno,
-    name: f.name,
-    year: finalYear,
-    dept: finalDept,
-    section: finalSection,
-    period: finalPeriod,
-    status: "Present",
-    staff_rollno: staffRoll,
-    staff_name: staffName,
-  }));
-
-  try {
-    const res = await fetch("http://localhost:5000/attendance", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ records: payload }),
-    });
-
-    const data = await res.json();
-
-    if (res.ok) {
-      alert(`✅ Attendance saved for ${selectedFaces.length} students!`);
-      closeModal();
-    } else {
-      alert("Error saving attendance: " + data.error);
-    }
-  } catch (err) {
-    console.error(err);
-    alert("Server error while saving attendance");
-  }
-};
+// handleSubmitAttendance removed - automatic
 
   const openModal = () => {
     setShowModal(true);
@@ -451,7 +423,7 @@ const handleSubmitAttendance = async () => {
                 </div>
               )}
 
-              {uploadProgress > 0 && (
+{uploadProgress > 0 && (
                 <div style={{ marginTop: '16px' }}>
                   <div style={{ height: '8px', background: '#e9ecef', borderRadius: '4px', overflow: 'hidden' }}>
                     <div style={{
@@ -462,11 +434,14 @@ const handleSubmitAttendance = async () => {
                 </div>
               )}
 
-              {faces.length > 0 && (
+              {faces.length > 0 && uploadedFile && (
                 <div style={{ marginTop: '20px', padding: '16px', background: '#f8f9fa', borderRadius: '12px' }}>
                   <h6 style={{ margin: '0 0 12px 0', color: '#495057' }}>
-                    📊 {faces.filter(f => f.color === 'green').length}/{faces.length} students marked
+                    📊 {faces.length} faces detected ({faces.filter(f => f.rollno !== "Unknown").length} recognized)
                   </h6>
+                    <div style={{ textAlign: 'center', marginTop: '12px', color: '#28a745', fontWeight: '600' }}>
+                      ✅ Auto-mark complete! Faces highlighted green.
+                    </div>
                 </div>
               )}
             </div>
@@ -481,20 +456,7 @@ const handleSubmitAttendance = async () => {
               }}>
                 Cancel
               </button>
-              <button 
-                onClick={handleSubmitAttendance}
-                disabled={!submitEnabled}
-                style={{
-                  padding: '12px 24px',
-                  background: submitEnabled ? 
-                    'linear-gradient(135deg, #28a745, #20c997)' : '#6c757d',
-                  color: 'white', border: 'none', borderRadius: '10px',
-                  fontWeight: '500', cursor: submitEnabled ? 'pointer' : 'not-allowed',
-                  display: 'flex', alignItems: 'center', gap: '8px'
-                }}
-              >
-                ✅ Submit Attendance ({faces.filter(f => f.color === 'green').length})
-              </button>
+              {/* Manual submit removed - fully automatic */}
             </div>
           </div>
         </div>

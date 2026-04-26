@@ -5,6 +5,8 @@ import cv2
 import face_recognition
 import numpy as np
 from datetime import datetime
+from flask import jsonify
+
 import mysql.connector
 
 app = Flask(__name__)
@@ -99,6 +101,89 @@ def train():
     return jsonify({"message": "Training completed successfully ✅"})
 
 # -------------------- IMAGE UPLOAD / FACE DETECTION -------------------- #
+
+@app.route("/auto-mark-attendance", methods=["POST"])
+def auto_mark_attendance():
+    if "image" not in request.files:
+        return jsonify({"error": "No image uploaded"}), 400
+
+    year = request.form.get("year")
+    dept = request.form.get("dept")
+    section = request.form.get("section")
+    period = request.form.get("period")
+    date = request.form.get("date", datetime.now().strftime("%Y-%m-%d"))
+    staff_rollno = request.form.get("staff_rollno")
+    staff_name = request.form.get("staff_name")
+
+    if not all([year, dept, section, period, staff_rollno, staff_name]):
+        return jsonify({"error": "Missing class/staff details"}), 400
+
+    file = request.files["image"]
+    img_bytes = np.frombuffer(file.read(), np.uint8)
+    img = cv2.imdecode(img_bytes, cv2.IMREAD_COLOR)
+
+    if img is None:
+        return jsonify({"error": "Invalid image"}), 400
+
+    rgb_img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+
+    face_locations = face_recognition.face_locations(rgb_img)
+    face_encodings = face_recognition.face_encodings(rgb_img, face_locations)
+
+    recognized_students = []
+
+    for encodeFace, faceLoc in zip(face_encodings, face_locations):
+        matches = face_recognition.compare_faces(encodeListKnown, encodeFace)
+        faceDis = face_recognition.face_distance(encodeListKnown, encodeFace)
+
+        rollno = "Unknown"
+        name = "Unknown"
+
+        if len(faceDis) > 0:
+            matchIndex = np.argmin(faceDis)
+            if matches[matchIndex]:
+                rollno = classNames[matchIndex]
+                name = rollno_to_name.get(rollno, rollno)
+
+        # Auto-mark only recognized
+        if rollno != "Unknown":
+            recognized_students.append({
+                "rollno": rollno,
+                "name": name,
+                "year": int(year),
+                "dept": dept,
+                "section": section,
+                "period": period,
+                "status": "Present",
+                "staff_rollno": staff_rollno,
+                "staff_name": staff_name,
+                "date": date
+            })
+
+    if not recognized_students:
+        return jsonify({"success": True, "marked": 0, "students": []})
+
+    # Bulk insert to MySQL attendance
+    values = [[s["rollno"], s["name"], s["year"], s["dept"], s["section"], 
+               s["period"], s["status"], s["staff_rollno"], s["staff_name"], s["date"]] 
+              for s in recognized_students]
+
+    sql = """
+        INSERT INTO attendance 
+        (rollno, name, year, dept, section, period, status, staff_rollno, staff_name, date)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        ON DUPLICATE KEY UPDATE
+        status=VALUES(status), staff_rollno=VALUES(staff_rollno), staff_name=VALUES(staff_name)
+    """
+
+    cursor.executemany(sql, values)
+    db.commit()
+
+    return jsonify({
+        "success": True, 
+        "marked": len(recognized_students), 
+        "students": recognized_students
+    })
 @app.route("/detect-faces", methods=["POST"])
 def detect_faces():
     if "image" not in request.files:
